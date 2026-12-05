@@ -77,6 +77,20 @@ public:
     // Drops old history so very long games never overflow the state stack.
     void compact_history();
 
+    // Full legality test for an arbitrary 16-bit move (TT / killer validation).
+    bool is_legal(Move m) const;
+    bool is_capture(Move m) const {
+        return (board_[m.to()] != NO_PIECE && m.type() != CASTLING) || m.type() == EN_PASSANT;
+    }
+    bool is_noisy(Move m) const { return m.type() == PROMOTION || is_capture(m); }
+    Piece moved_piece(Move m) const { return board_[m.from()]; }
+
+    // Draw by 50-move rule or repetition. `ply` = distance from search root:
+    // a single repetition inside the search tree counts, otherwise threefold.
+    bool is_draw(int ply) const;
+    bool is_repetition(int ply) const;
+    bool has_non_pawn_material(Color c) const { return pieces(c) & ~pieces(PAWN, KING); }
+
     std::string move_to_uci(Move m) const;
     Move        parse_uci_move(std::string_view s) const;  // returns Move::none() if illegal
 

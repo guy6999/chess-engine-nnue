@@ -112,6 +112,12 @@ set(ENGINE_CORE_SOURCES
   src/board/position.cpp
   src/board/movegen.cpp
   src/board/perft.cpp
+  src/eval/eval.cpp
+  src/search/tt.cpp
+  src/search/movepick.cpp
+  src/search/search.cpp
+  src/uci/output.cpp
+  src/uci/uci.cpp
 )
 
 add_library(engine_core STATIC ${ENGINE_CORE_SOURCES})
@@ -123,7 +129,8 @@ target_link_options(engine_core PUBLIC ${ENGINE_ARCH_FLAGS} $<$<CONFIG:Release>:
 
 find_package(Threads REQUIRED)
 add_executable(engine src/main.cpp)
-target_link_libraries(engine PRIVATE engine_core Threads::Threads)
+target_link_libraries(engine_core PUBLIC Threads::Threads)
+target_link_libraries(engine PRIVATE engine_core)
 
 # ---------------------------------------------------------------------------
 # Tests (ctest)
@@ -131,3 +138,6 @@ target_link_libraries(engine PRIVATE engine_core Threads::Threads)
 enable_testing()
 add_test(NAME perft_suite_fast COMMAND engine perft-suite 5)
 add_test(NAME perft_startpos_d5 COMMAND sh -c "$<TARGET_FILE:engine> perft 5 | grep -q 'Nodes searched: 4865609'")
+add_test(NAME uci_protocol COMMAND ${CMAKE_SOURCE_DIR}/tests/uci_test.sh $<TARGET_FILE:engine>)
+add_test(NAME bench_deterministic COMMAND sh -c
+  "a=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); b=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); echo \"$a\"; [ \"$a\" = \"$b\" ]")

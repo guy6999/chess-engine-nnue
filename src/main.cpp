@@ -1,4 +1,4 @@
-// Entry point: CLI subcommands. The UCI loop is added in Phase 2.
+// Entry point: UCI loop by default, plus CLI subcommands.
 
 #include <cstdio>
 #include <cstring>
@@ -8,6 +8,8 @@
 #include "board/perft.h"
 #include "board/position.h"
 #include "board/zobrist.h"
+#include "eval/eval.h"
+#include "uci/uci.h"
 
 using namespace eng;
 
@@ -27,7 +29,9 @@ void usage() {
     std::printf(
         "usage:\n"
         "  engine perft <depth> [fen]       perft divide from startpos or FEN\n"
-        "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n");
+        "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
+        "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 10 1 16)\n"
+        "  engine                           UCI mode\n");
 }
 
 }  // namespace
@@ -35,6 +39,9 @@ void usage() {
 int main(int argc, char** argv) {
     init_bitboards();
     Zobrist::init();
+    eval::init();
+
+    if (argc < 2) return uci_loop();
 
     if (argc >= 2 && !std::strcmp(argv[1], "perft")) {
         const int   depth = argc >= 3 ? to_int(argv[2], 5) : 5;
@@ -56,6 +63,14 @@ int main(int argc, char** argv) {
         return perft_suite(cap, true) ? 1 : 0;
     }
 
+    if (!std::strcmp(argv[1], "bench")) {
+        const int depth   = argc >= 3 ? to_int(argv[2], 10) : 10;
+        const int threads = argc >= 4 ? to_int(argv[3], 1) : 1;
+        const int hash    = argc >= 5 ? to_int(argv[4], 16) : 16;
+        return run_bench(depth, threads, hash);
+    }
+    if (!std::strcmp(argv[1], "uci")) return uci_loop();
+
     usage();
-    return argc >= 2 ? 1 : 0;
+    return 1;
 }

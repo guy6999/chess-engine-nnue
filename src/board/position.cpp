@@ -441,3 +441,83 @@ bool Position::is_consistent() const {
 }
 
 }  // namespace eng
+
+namespace eng {
+
+bool Position::is_repetition(int ply) const {
+    const int end = std::min({st_->rule50, st_->pliesFromNull, int(st_ - states_)});
+    int       cnt = 0;
+    for (int i = 4; i <= end; i += 2)
+        if ((st_ - i)->key == st_->key) {
+            if (i < ply) return true;  // repetition strictly inside the search tree
+            if (++cnt == 2) return true;
+        }
+    return false;
+}
+
+bool Position::is_draw(int ply) const {
+    if (st_->rule50 > 99 && (!st_->checkers || MoveList<GEN_ALL>(*this).size())) return true;
+    return is_repetition(ply);
+}
+
+bool Position::is_legal(Move m) const {
+    if (!m.is_ok()) return false;
+    const Color  us = stm_, them = ~us;
+    const Square from = m.from(), to = m.to();
+    const Piece  pc = board_[from];
+    if (pc == NO_PIECE || color_of(pc) != us) return false;
+    const Square ksq = king_sq(us);
+    const Bitboard occ = pieces();
+
+    if (m.type() != PROMOTION && ((m.raw() >> 12) & 3)) return false;  // garbage promo bits
+
+    if (m.type() == CASTLING) {
+        if (type_of(pc) != KING || st_->checkers) return false;
+        const int cr = (us == WHITE ? WHITE_CASTLING : BLACK_CASTLING) & (to > from ? KING_SIDE : QUEEN_SIDE);
+        if (!can_castle(cr) || castlingRookSq_[cr] != to || (castlingPath_[cr] & occ)) return false;
+        const Square   kto  = relative_square(us, to > from ? SQ_G1 : SQ_C1);
+        const Bitboard occ2 = occ ^ sq_bb(from) ^ sq_bb(to);
+        Bitboard       path = BetweenBB[from][kto] | sq_bb(kto);
+        while (path)
+            if (attackers_to(pop_lsb(path), occ2) & pieces(them)) return false;
+        return true;
+    }
+
+    if (m.type() == EN_PASSANT) {
+        if (type_of(pc) != PAWN || to != st_->ep || !(PawnAttacks[us][from] & sq_bb(to))) return false;
+        const Square   capsq = to - pawn_push(us);
+        const Bitboard occ2  = (occ ^ sq_bb(from) ^ sq_bb(capsq)) | sq_bb(to);
+        return !((attacks_bb<ROOK>(ksq, occ2) & pieces(them, ROOK, QUEEN))
+                 | (attacks_bb<BISHOP>(ksq, occ2) & pieces(them, BISHOP, QUEEN))
+                 | (KnightAttacks[ksq] & pieces(them, KNIGHT))
+                 | (PawnAttacks[us][ksq] & pieces(them, PAWN) & ~sq_bb(capsq)));
+    }
+
+    if (pieces(us) & sq_bb(to)) return false;
+
+    if (type_of(pc) == PAWN) {
+        const bool lastRank = relative_rank(us, rank_of(to)) == 7;
+        if (lastRank != (m.type() == PROMOTION)) return false;
+        const int up = pawn_push(us);
+        const bool capture = (PawnAttacks[us][from] & pieces(them) & sq_bb(to));
+        const bool push    = from + up == to && empty(to);
+        const bool dbl     = from + 2 * up == to && relative_rank(us, rank_of(from)) == 1 && empty(from + up)
+                      && empty(to);
+        if (!capture && !push && !dbl) return false;
+    } else {
+        if (m.type() == PROMOTION) return false;
+        if (!(attacks_bb(type_of(pc), from, occ) & sq_bb(to))) return false;
+    }
+
+    if (type_of(pc) == KING) return !(attackers_to(to, occ ^ sq_bb(from)) & pieces(them));
+
+    const Bitboard checkers = st_->checkers;
+    if (checkers) {
+        if (more_than_one(checkers)) return false;
+        if (!((BetweenBB[ksq][lsb(checkers)] | checkers) & sq_bb(to))) return false;
+    }
+    if (blockers_for_king(us) & sq_bb(from)) return LineBB[ksq][from] & sq_bb(to);
+    return true;
+}
+
+}  // namespace eng

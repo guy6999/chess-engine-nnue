@@ -46,6 +46,31 @@ std::uint64_t perft_validate(Position& pos, int depth) {
     return n;
 }
 
+// Exhaustive: every 16-bit encoding must agree with the legal move list.
+bool check_is_legal_exhaustive(const Position& pos) {
+    MoveList<GEN_ALL> list(pos);
+    for (unsigned raw = 0; raw < 65536; ++raw) {
+        const Move m(static_cast<std::uint16_t>(raw));
+        if (pos.is_legal(m) != list.contains(m)) {
+            std::printf("is_legal mismatch: %s move %s raw=%u (gen=%d)\n", pos.fen().c_str(),
+                        pos.move_to_uci(m).c_str(), raw, int(list.contains(m)));
+            return false;
+        }
+    }
+    return true;
+}
+
+bool validate_is_legal(Position& pos, int depth) {
+    bool ok = check_is_legal_exhaustive(pos);
+    if (depth > 0)
+        for (Move m : MoveList<GEN_ALL>(pos)) {
+            pos.do_move(m);
+            ok &= validate_is_legal(pos, depth - 1);
+            pos.undo_move(m);
+        }
+    return ok;
+}
+
 struct PerftCase {
     const char*   fen;
     bool          chess960;
@@ -153,6 +178,7 @@ int perft_suite(int maxDepthCap, bool fullValidation) {
         if (fullValidation) {
             g_validationFailed = false;
             perft_validate(pos, 3);
+            if (!validate_is_legal(pos, 1)) g_validationFailed = true;
             if (g_validationFailed) {
                 ++failures;
                 std::printf("FAIL  hash/partition validation: %s\n", c.fen);
