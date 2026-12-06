@@ -85,6 +85,12 @@ Worker::Worker(int id, SharedState& shared, Engine& engine)
 int Worker::evaluate() {
     if (eval::insufficient_material(pos_)) return 0;
     int v = nnue::is_loaded() ? accStack_->evaluate(pos_, *finny_) : eval::evaluate(pos_);
+    if (nnue::is_loaded()) {
+        // Scale by remaining material: simplified positions are judged less decisively.
+        const int mat = 450 * popcount(pos_.pieces(KNIGHT, BISHOP)) + 650 * popcount(pos_.pieces(ROOK))
+                      + 1250 * popcount(pos_.pieces(QUEEN));
+        v = v * (26500 + mat) / 32768;
+    }
     v     = v * (200 - pos_.rule50()) / 200;  // drift towards a draw as the 50-move counter rises
     return std::clamp(v, -VALUE_TB_WIN_IN_MAX_PLY + 1, VALUE_TB_WIN_IN_MAX_PLY - 1);
 }
