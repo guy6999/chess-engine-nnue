@@ -13,6 +13,7 @@
 #include "output.h"
 #include "search/search.h"
 #include "search/syzygy.h"
+#include "nnue/nnue.h"
 
 namespace eng {
 
@@ -107,7 +108,9 @@ private:
         } else if (cmd == "d") {
             io::println(pos_.fen());
         } else if (cmd == "eval") {
-            io::println("info string static eval " + std::to_string(eval::evaluate(pos_)) + " cp (side to move)");
+            const int v = nnue::is_loaded() ? nnue::evaluate_full(pos_) : eval::evaluate(pos_);
+            io::println("info string " + std::string(nnue::is_loaded() ? "NNUE" : "classical") + " eval "
+                        + std::to_string(v) + " cp (side to move), net: " + nnue::description());
         } else if (cmd == "bench") {
             stop_and_wait();
             std::string a, b, c;
@@ -175,7 +178,15 @@ private:
             else if (engine_.set_syzygy_path(value)) io::println("info string Syzygy tablebases loaded, up to " + std::to_string(tb::largest()) + " pieces");
             else if (!value.empty() && value != "<empty>") io::println("info string no Syzygy tablebases found in " + value);
         }
-        else if (key == "evalfile") evalFile_ = value;      // NNUE loading arrives in Phase 4
+        else if (key == "evalfile") {
+            evalFile_ = value;
+            std::string err;
+            const bool  ok = (value.empty() || value == "<embedded.nnue>") ? nnue::load_embedded()
+                                                                            : nnue::load_from_file(value, &err);
+            io::println("info string " + (ok ? "NNUE loaded: " + nnue::description()
+                                             : "NNUE load failed (" + (err.empty() ? std::string("no embedded net") : err)
+                                                   + "), using " + nnue::description()));
+        }
         else io::println("info string unknown option: " + name);
     }
 

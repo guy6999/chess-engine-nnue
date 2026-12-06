@@ -258,6 +258,10 @@ void Position::do_castling(Color us, Square kfrom, Square rfrom, bool undo, Key&
     const Piece  king = make_piece(us, KING), rook = make_piece(us, ROOK);
 
     if (!undo) {
+        DirtyPiece& dp = st_->dirty;
+        dp.count = 2;
+        dp.pc[0] = king, dp.from[0] = kfrom, dp.to[0] = kto;
+        dp.pc[1] = rook, dp.from[1] = rfrom, dp.to[1] = rto;
         remove_piece(kfrom);
         remove_piece(rfrom);
         put_piece(king, kto);
@@ -293,6 +297,9 @@ void Position::do_move(Move m) {
     const Square from = m.from(), to = m.to();
     const Piece  pc   = board_[from];
     Piece        captured = NO_PIECE;
+    DirtyPiece&  dp   = st->dirty;
+    dp.count          = 1;
+    dp.pc[0] = pc, dp.from[0] = from, dp.to[0] = to;
 
     if (m.type() == CASTLING) {
         do_castling(us, from, to, false, k);
@@ -301,6 +308,7 @@ void Position::do_move(Move m) {
         if (captured != NO_PIECE) {
             const Square capsq = m.type() == EN_PASSANT ? to - pawn_push(us) : to;
             remove_piece(capsq);
+            dp.pc[dp.count] = captured, dp.from[dp.count] = capsq, dp.to[dp.count] = SQ_NONE, ++dp.count;
             k ^= Zobrist::psq[captured][capsq];
             if (type_of(captured) == PAWN) st->pawnKey ^= Zobrist::psq[captured][capsq];
             else st->nonPawnKey[them] ^= Zobrist::psq[captured][capsq];
@@ -321,6 +329,8 @@ void Position::do_move(Move m) {
                 const Piece promo = make_piece(us, m.promotion_type());
                 remove_piece(to);
                 put_piece(promo, to);
+                dp.to[0] = SQ_NONE;  // pawn disappears, promoted piece appears
+                dp.pc[dp.count] = promo, dp.from[dp.count] = SQ_NONE, dp.to[dp.count] = to, ++dp.count;
                 k ^= Zobrist::psq[pc][to] ^ Zobrist::psq[promo][to];
                 st->pawnKey ^= Zobrist::psq[pc][to];
                 st->nonPawnKey[us] ^= Zobrist::psq[promo][to];
@@ -375,6 +385,7 @@ void Position::do_null_move() {
     st->rule50        = prev->rule50 + 1;
     st->pliesFromNull = 0;
     st->captured      = NO_PIECE;
+    st->dirty.count   = 0;
     stm_              = ~stm_;
     st->checkers      = 0;  // null move is never made while in check
     ++gamePly_;

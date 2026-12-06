@@ -9,8 +9,13 @@
 #include "board/position.h"
 #include "board/zobrist.h"
 #include "eval/eval.h"
+#include "nnue/nnue.h"
 #include "search/search.h"
 #include "uci/uci.h"
+
+namespace eng::nnue {
+int run_selftest();
+}
 
 using namespace eng;
 
@@ -42,6 +47,7 @@ int main(int argc, char** argv) {
     Zobrist::init();
     eval::init();
     init_search();
+    nnue::load_embedded();  // falls back to the classical evaluation if no net was embedded
 
     if (argc < 2) return uci_loop();
 
@@ -72,6 +78,7 @@ int main(int argc, char** argv) {
         return run_bench(depth, threads, hash);
     }
     if (!std::strcmp(argv[1], "uci")) return uci_loop();
+    if (!std::strcmp(argv[1], "nnue-test")) return nnue::run_selftest() ? 1 : 0;
 
     usage();
     return 1;

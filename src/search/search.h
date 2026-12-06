@@ -18,6 +18,7 @@
 #include "board/position.h"
 #include "history.h"
 #include "movepick.h"
+#include "nnue/nnue.h"
 #include "tt.h"
 
 namespace eng {
@@ -135,6 +136,23 @@ private:
     void      update_correction(int bestScore, int staticEval, int depth);
     RootMove* find_root_move(Move m);
     void      sort_root_moves(int from);
+    int       evaluate();  // NNUE if loaded, else classical; side-to-move centipawns
+    void      make_move(Move m) {
+        pos_.do_move(m);
+        accStack_->push(pos_);
+    }
+    void      unmake_move(Move m) {
+        pos_.undo_move(m);
+        accStack_->pop();
+    }
+    void      make_null() {
+        pos_.do_null_move();
+        accStack_->push(pos_);
+    }
+    void      unmake_null() {
+        pos_.undo_null_move();
+        accStack_->pop();
+    }
     void      inc_nodes() { nodes_.store(nodes_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); }
 
     int                        id_;
@@ -159,6 +177,8 @@ private:
     PieceToHistory   contSentinel_;  // read-only zero table for missing plies
     std::int16_t     pawnCorr_[COLOR_NB][CORR_HIST_SIZE];
     std::int16_t     nonPawnCorr_[COLOR_NB][COLOR_NB][CORR_HIST_SIZE];
+    std::unique_ptr<nnue::AccumulatorStack> accStack_;
+    std::unique_ptr<nnue::FinnyTable>       finny_;
     Move             pvTable_[MAX_PLY + 2][MAX_PLY + 2];
     int              pvLen_[MAX_PLY + 2];
 };

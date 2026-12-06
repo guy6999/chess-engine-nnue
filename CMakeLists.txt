@@ -117,11 +117,24 @@ set(ENGINE_CORE_SOURCES
   src/search/movepick.cpp
   src/search/search.cpp
   src/search/syzygy.cpp
+  src/nnue/nnue.cpp
+  src/nnue/nnue_test.cpp
   src/uci/output.cpp
   src/uci/uci.cpp
 )
 
 add_library(engine_core STATIC ${ENGINE_CORE_SOURCES})
+
+# Default network embedded into the binary with assembler .incbin.
+set(ENGINE_EVAL_FILE "${CMAKE_SOURCE_DIR}/nets/default.nnue" CACHE FILEPATH "NNUE file to embed")
+if(EXISTS "${ENGINE_EVAL_FILE}")
+  set_source_files_properties(src/nnue/nnue.cpp PROPERTIES
+    COMPILE_DEFINITIONS "ENGINE_EMBEDDED_NET=\"${ENGINE_EVAL_FILE}\""
+    OBJECT_DEPENDS "${ENGINE_EVAL_FILE}")
+  message(STATUS "engine: embedding ${ENGINE_EVAL_FILE}")
+else()
+  message(STATUS "engine: no ${ENGINE_EVAL_FILE}; binary falls back to the classical evaluation")
+endif()
 target_include_directories(engine_core PUBLIC src)
 target_compile_definitions(engine_core PUBLIC ${ENGINE_DEFS} ENGINE_VERSION="${PROJECT_VERSION}")
 target_compile_options(engine_core PUBLIC ${ENGINE_ARCH_FLAGS} ${ENGINE_CXX_FLAGS}

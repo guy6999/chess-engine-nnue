@@ -76,9 +76,21 @@ std::string format_wdl(int v, int ply) {
 // ---------------------------------------------------------------------------
 // Worker
 // ---------------------------------------------------------------------------
-Worker::Worker(int id, SharedState& shared, Engine& engine) : id_(id), shared_(shared), engine_(engine) { clear(); }
+Worker::Worker(int id, SharedState& shared, Engine& engine)
+    : id_(id), shared_(shared), engine_(engine), accStack_(std::make_unique<nnue::AccumulatorStack>()),
+      finny_(std::make_unique<nnue::FinnyTable>()) {
+    clear();
+}
+
+int Worker::evaluate() {
+    if (eval::insufficient_material(pos_)) return 0;
+    int v = nnue::is_loaded() ? accStack_->evaluate(pos_, *finny_) : eval::evaluate(pos_);
+    v     = v * (200 - pos_.rule50()) / 200;  // drift towards a draw as the 50-move counter rises
+    return std::clamp(v, -VALUE_TB_WIN_IN_MAX_PLY + 1, VALUE_TB_WIN_IN_MAX_PLY - 1);
+}
 
 void Worker::clear() {
+    finny_->reset();
     std::memset(mainHistory_, 0, sizeof(mainHistory_));
     std::memset(captureHistory_, 0, sizeof(captureHistory_));
     std::memset(contHistory_, 0, sizeof(contHistory_));
@@ -135,6 +147,8 @@ void Worker::prepare(const Position& root, const Limits& limits) {
         }
     }
 
+    accStack_->reset(pos_);
+    finny_->reset();  // the network may have changed since the last search
     nodes_.store(0, std::memory_order_relaxed);
     if (!shared_.rootInTB) tbHits_.store(0);
     completedDepth_ = 0;
@@ -287,7 +301,7 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
 
     if constexpr (!rootNode) {
         if (pos_.is_draw(ply)) return draw_value(nodes());
-        if (ply >= MAX_PLY - 4) return inCheck ? VALUE_DRAW : corrected_eval(eval::evaluate(pos_));
+        if (ply >= MAX_PLY - 4) return inCheck ? VALUE_DRAW : corrected_eval(evaluate());
         // Mate distance pruning
         alpha = std::max(mated_in(ply), alpha);
         beta  = std::min(mate_in(ply + 1), beta);
@@ -340,7 +354,7 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
     } else if (excluded) {
         eval = ss->staticEval;  // computed by the enclosing (non-excluded) call at this ply
     } else {
-        rawEval = ttHit && tte.eval != VALUE_NONE ? tte.eval : eval::evaluate(pos_);
+        rawEval = ttHit && tte.eval != VALUE_NONE ? tte.eval : evaluate();
         if (!ttHit)
             shared_.tt->store(key, VALUE_NONE, rawEval, DEPTH_OFFSET + 1, BOUND_NONE, ss->ttPv, Move::none());
         ss->staticEval = eval = corrected_eval(rawEval);
@@ -372,10 +386,10 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
             const int R = 4 + depth / 3 + std::min((eval - beta) / 200, 3);
             ss->currentMove = Move::null();
             ss->contHist    = &contSentinel_;
-            pos_.do_null_move();
+            make_null();
             inc_nodes();
             int nullValue = -search<NonPV>(ss + 1, -beta, -beta + 1, depth - R, !cutNode);
-            pos_.undo_null_move();
+            unmake_null();
             if (shared_.stop.load(std::memory_order_relaxed)) return 0;
 
             if (nullValue >= beta && !is_decisive(nullValue)) {
@@ -398,11 +412,11 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
             while ((m = mp.next())) {
                 ss->currentMove = m;
                 ss->contHist    = &contHistory_[pos_.moved_piece(m)][m.to()];
-                pos_.do_move(m);
+                make_move(m);
                 inc_nodes();
                 int v = -qsearch<NonPV>(ss + 1, -probBeta, -probBeta + 1);
                 if (v >= probBeta) v = -search<NonPV>(ss + 1, -probBeta, -probBeta + 1, depth - 4, !cutNode);
-                pos_.undo_move(m);
+                unmake_move(m);
                 if (shared_.stop.load(std::memory_order_relaxed)) return 0;
                 if (v >= probBeta) {
                     shared_.tt->store(key, value_to_tt(v, ply), rawEval, depth - 3, BOUND_LOWER, ss->ttPv, m);
@@ -490,7 +504,7 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
         ss->contHist    = &contHistory_[movedPiece][m.to()];
         const std::uint64_t nodesBefore = nodes();
 
-        pos_.do_move(m);
+        make_move(m);
         inc_nodes();
         const bool givesCheck = pos_.in_check();
         if (givesCheck && extension == 0 && ply < 2 * rootDepth_) extension = 1;  // check extension
@@ -531,7 +545,7 @@ int Worker::search(Stack* ss, int alpha, int beta, int depth, bool cutNode) {
         if (PvNode && (moveCount == 1 || (score > alpha && score < beta)))
             score = -search<PV>(ss + 1, -beta, -alpha, newDepth, false);
 
-        pos_.undo_move(m);
+        unmake_move(m);
         if (shared_.stop.load(std::memory_order_relaxed)) return 0;
 
         if constexpr (rootNode) {
@@ -609,7 +623,7 @@ int Worker::qsearch(Stack* ss, int alpha, int beta) {
     if (pos_.is_draw(ply)) return draw_value(nodes());
     const bool inCheck = pos_.in_check();
     ss->inCheck        = inCheck;
-    if (ply >= MAX_PLY - 4) return inCheck ? VALUE_DRAW : corrected_eval(eval::evaluate(pos_));
+    if (ply >= MAX_PLY - 4) return inCheck ? VALUE_DRAW : corrected_eval(evaluate());
 
     const Key  key = pos_.key();
     TTData     tte{};
@@ -625,7 +639,7 @@ int Worker::qsearch(Stack* ss, int alpha, int beta) {
         bestScore = -VALUE_INFINITE;
         ss->staticEval = VALUE_NONE;
     } else {
-        rawEval        = ttHit && tte.eval != VALUE_NONE ? tte.eval : eval::evaluate(pos_);
+        rawEval        = ttHit && tte.eval != VALUE_NONE ? tte.eval : evaluate();
         ss->staticEval = bestScore = corrected_eval(rawEval);
         if (ttScore != VALUE_NONE && (tte.bound & (ttScore > bestScore ? BOUND_LOWER : BOUND_UPPER)))
             bestScore = ttScore;
@@ -672,10 +686,10 @@ int Worker::qsearch(Stack* ss, int alpha, int beta) {
 
         ss->currentMove = m;
         ss->contHist    = &contHistory_[pos_.moved_piece(m)][m.to()];
-        pos_.do_move(m);
+        make_move(m);
         inc_nodes();
         const int score = -qsearch<NT>(ss + 1, -beta, -alpha);
-        pos_.undo_move(m);
+        unmake_move(m);
         if (shared_.stop.load(std::memory_order_relaxed)) return 0;
 
         if (score > bestScore) {
