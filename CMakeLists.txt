@@ -216,5 +216,7 @@ enable_testing()
 add_test(NAME perft_suite_fast COMMAND engine perft-suite 5)
 add_test(NAME perft_startpos_d5 COMMAND sh -c "$<TARGET_FILE:engine> perft 5 | grep -q 'Nodes searched: 4865609'")
 add_test(NAME uci_protocol COMMAND ${CMAKE_SOURCE_DIR}/tests/uci_test.sh $<TARGET_FILE:engine>)
+add_test(NAME nnue_selftest COMMAND engine nnue-test)
+add_test(NAME training_pipeline COMMAND ${CMAKE_SOURCE_DIR}/tests/pipeline_test.sh $<TARGET_FILE:engine>)
 add_test(NAME bench_deterministic COMMAND sh -c
   "a=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); b=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); echo \"$a\"; [ \"$a\" = \"$b\" ]")
