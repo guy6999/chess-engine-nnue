@@ -212,7 +212,8 @@ private:
         }
         std::memcpy(fenBuf, fen.data(), fen.size());
         std::memcpy(fenBuf + fen.size(), " 0 1", 5);
-        if (!pos_.set(std::string_view(fenBuf, fen.size() + 4))) {
+        if (!pos_.set(std::string_view(fenBuf, fen.size() + 4)) || popcount(pos_.pieces()) > 32 ||
+            popcount(pos_.pieces(KING)) != 2) {  // records hold at most 32 pieces
             ++stats_.badFen;
             return;
         }
