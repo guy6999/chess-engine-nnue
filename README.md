@@ -70,3 +70,9 @@ cd build && ctest --output-on-failure
 
 Match testing uses [fastchess](https://github.com/Disservin/fastchess) with the bundled opening book
 `tests/books/openings.epd` (49 positions, each played with both colours).
+
+## Match results
+
+| Test | Time control | Result |
+|---|---|---|
+| Phase 3 vs Phase 2 | 8+0.08, 1 thread, 16 MB, 100 games | +99 =1 -0 (99.5%), no time losses |
