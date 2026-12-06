@@ -165,18 +165,25 @@ private:
         return true;
     }
 
+    void append_line(const char* p, std::size_t n) {
+        if (!n) return;
+        const std::size_t old = line_.size();
+        line_.resize(old + n);
+        std::memcpy(line_.data() + old, p, n);
+    }
+
     bool feed_text(const char* data, std::size_t n) {
         const char* p = data;
         const char* e = data + n;
         while (p < e) {
             const char* nl = static_cast<const char*>(std::memchr(p, '\n', std::size_t(e - p)));
             if (!nl) {
-                line_.insert(line_.end(), p, e);
+                append_line(p, std::size_t(e - p));
                 break;
             }
             if (line_.empty()) process_line(p, nl);
             else {
-                line_.insert(line_.end(), p, nl);
+                append_line(p, std::size_t(nl - p));
                 process_line(line_.data(), line_.data() + line_.size());
                 line_.clear();
             }

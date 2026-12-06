@@ -135,7 +135,7 @@ private:
         io::println(std::string("id author ") + ENGINE_AUTHOR);
         io::println("option name Hash type spin default 64 min 1 max 65536");
         io::println("option name Threads type spin default 1 min 1 max 256");
-        io::println("option name Move Overhead type spin default 10 min 0 max 5000");
+        io::println("option name Move Overhead type spin default 30 min 0 max 5000");
         io::println("option name Ponder type check default false");
         io::println("option name SyzygyPath type string default <empty>");
         io::println("option name EvalFile type string default <embedded.nnue>");

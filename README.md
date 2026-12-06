@@ -10,7 +10,7 @@ plus a self-play data generator and trainer, also in C++.
 | 1 | Bitboards, magic/PEXT attacks, 16-bit moves, FEN + Chess960, fully legal movegen, perft | done |
 | 2 | Non-blocking UCI loop, lockless 128-bit TT, iterative deepening + aspiration windows, fail-soft PVS, qsearch, Lazy SMP, time management, `bench` | done |
 | 3 | SEE, histories, LMR / NMP / RFP / FP / LMP, singular extensions, ProbCut, correction history, Syzygy, thread voting | done |
-| 4 | AVX2 / AVX-512 VNNI / NEON NNUE, Finny tables, datagen, trainer, Lichess tools | in progress (tools done, net training) |
+| 4 | AVX2 / AVX-512 VNNI / NEON NNUE, Finny tables, datagen, trainer, Lichess tools | done |
 | 5 | fastchess SPRT tooling | |
 
 ## Build
@@ -113,6 +113,9 @@ cd build && ctest --output-on-failure
   Chess960 castling, malformed input, and `quit` during a search.
 - `bench_deterministic`: single-threaded node counts must match exactly between runs.
 - SEE unit tests run as part of `perft-suite`.
+- `nnue_selftest`: SIMD vs scalar forward pass on random nets (1 and 16 king buckets), plus incremental /
+  Finny-table accumulators vs full refresh over random games with unmakes.
+- `training_pipeline`: datagen, data-stats, train (2 epochs), then the engine loads the exported net.
 
 Match testing uses [fastchess](https://github.com/Disservin/fastchess) with the bundled opening book
 `tests/books/openings.epd` (49 positions, each played with both colours).
@@ -123,3 +126,20 @@ Match testing uses [fastchess](https://github.com/Disservin/fastchess) with the 
 |---|---|---|
 | Phase 3 vs Phase 2 | 8+0.08, 1 thread, 16 MB, 100 games | +99 =1 -0 (99.5%), no time losses |
 | Phase 4 net1 (4 buckets, 6.5M positions) vs Phase 3 | 8+0.08, 1 thread, 16 MB, 100 games | +49 =15 -36 (56.5%), +45 ± 63 Elo |
+| Phase 4 net2 (16 buckets + factoriser, 45M positions) vs Phase 3 | 8+0.08, 1 thread, 16 MB, 200 games, concurrency 4 | +163 =6 -31 (83%), +275 ± 64 Elo |
+| Phase 4 net2 vs net1 | 8+0.08, 1 thread, 16 MB, 100 games, concurrency 3 | +67 =25 -8 (79.5%), +235 ± 67 Elo |
+
+The net2 vs Phase 3 match had 13 time losses (net2 4, Phase 3 9) from running 4 games on 4 vCPUs; the
+default Move Overhead is now 30 ms. net2 is the embedded default (`nets/default.nnue`).
+
+### Default net
+
+`nets/default.nnue` (net2): 16 king buckets with a factoriser, trained for 10 epochs (lr 0.001 with cosine
+decay, wd 0.01, batch 16384) on 45.2M positions:
+
+- 44.1M from the lichess cloud-eval database (depth >= 30, quiet best move, no mates or checks);
+- 0.55M from classical self-play at 5k nodes;
+- 0.15M from net1 self-play.
+
+Final validation loss 0.0063, quantisation error 3.9 cp. Bench: 1.9M nps on one thread (AVX-512 VNNI,
+idle 4-vCPU cloud VM), against 3.1M for the classical evaluation.

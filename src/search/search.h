@@ -95,7 +95,7 @@ struct SharedState {
     Limits                 limits;
     std::atomic<TimePoint> startTime{0};
     TimePoint              softTime = 0, hardTime = 0;
-    int                    moveOverhead = 10;
+    int                    moveOverhead = 30;
     bool                   showWDL      = true;
     bool                   silent       = false;
     int                    tbProbeDepth = 1;
