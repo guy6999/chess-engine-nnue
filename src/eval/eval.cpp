@@ -76,9 +76,7 @@ int evaluate(const Position& pos) {
     phase   = std::min(phase, 24);
     int v   = (mg * phase + eg * (24 - phase)) / 24;
     v       = pos.side_to_move() == WHITE ? v : -v;
-    v      += Tempo;
-    // Damp scores as the 50-move counter rises.
-    return v * (200 - pos.rule50()) / 200;
+    return v + Tempo;
 }
 
 }  // namespace eng::eval

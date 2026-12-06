@@ -17,7 +17,7 @@ set_property(CACHE ENGINE_ARCH PROPERTY STRINGS native avx512vnni avx512 avx2 ss
 option(ENGINE_USE_PEXT "Use BMI2 PEXT slider indexing when BMI2 is available (disable on AMD Zen1/Zen2)" ON)
 option(ENGINE_LTO      "Enable link-time optimisation" ON)
 # Optional tooling deps (Phase 4) -- the core engine binary stays dependency free.
-option(ENGINE_WITH_LICHESS "Build lichess-ingest / lichess-bot (libcurl + libzstd via FetchContent)" OFF)
+option(ENGINE_WITH_LICHESS "lichess-ingest zstd/URL input and lichess-bot (libcurl + libzstd)" OFF)
 option(ENGINE_WITH_SYZYGY  "Build Syzygy probing via Fathom (FetchContent)" OFF)
 
 # ---------------------------------------------------------------------------
@@ -117,11 +117,30 @@ set(ENGINE_CORE_SOURCES
   src/search/movepick.cpp
   src/search/search.cpp
   src/search/syzygy.cpp
+  src/nnue/nnue.cpp
+  src/nnue/nnue_test.cpp
+  src/tools/datagen.cpp
+  src/tools/datastats.cpp
+  src/tools/train.cpp
+  src/tools/lichess_ingest.cpp
+  src/tools/lichess_bot.cpp
+  src/net/http.cpp
   src/uci/output.cpp
   src/uci/uci.cpp
 )
 
 add_library(engine_core STATIC ${ENGINE_CORE_SOURCES})
+
+# Default network embedded into the binary with assembler .incbin.
+set(ENGINE_EVAL_FILE "${CMAKE_SOURCE_DIR}/nets/default.nnue" CACHE FILEPATH "NNUE file to embed")
+if(EXISTS "${ENGINE_EVAL_FILE}")
+  set_source_files_properties(src/nnue/nnue.cpp PROPERTIES
+    COMPILE_DEFINITIONS "ENGINE_EMBEDDED_NET=\"${ENGINE_EVAL_FILE}\""
+    OBJECT_DEPENDS "${ENGINE_EVAL_FILE}")
+  message(STATUS "engine: embedding ${ENGINE_EVAL_FILE}")
+else()
+  message(STATUS "engine: no ${ENGINE_EVAL_FILE}; binary falls back to the classical evaluation")
+endif()
 target_include_directories(engine_core PUBLIC src)
 target_compile_definitions(engine_core PUBLIC ${ENGINE_DEFS} ENGINE_VERSION="${PROJECT_VERSION}")
 target_compile_options(engine_core PUBLIC ${ENGINE_ARCH_FLAGS} ${ENGINE_CXX_FLAGS}
@@ -149,6 +168,43 @@ if(ENGINE_WITH_SYZYGY)
   target_link_libraries(engine_core PUBLIC fathom)
   message(STATUS "engine: Syzygy support via Fathom enabled")
 endif()
+# Optional lichess tooling: libcurl (URL input, Bot API) and libzstd (.zst input).
+# Without them the core binary has no external dependencies and lichess-ingest
+# still reads plain JSONL files or stdin.
+if(ENGINE_WITH_LICHESS)
+  find_package(CURL QUIET)
+  if(CURL_FOUND)
+    target_link_libraries(engine_core PUBLIC CURL::libcurl)
+    target_compile_definitions(engine_core PUBLIC ENGINE_HAVE_CURL)
+    message(STATUS "engine: libcurl ${CURL_VERSION_STRING} found (URL input, lichess-bot)")
+  else()
+    message(WARNING "engine: libcurl not found; lichess-bot and URL input disabled")
+  endif()
+
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(ZSTD IMPORTED_TARGET libzstd)
+  endif()
+  if(ZSTD_FOUND)
+    target_link_libraries(engine_core PUBLIC PkgConfig::ZSTD)
+  else()
+    message(STATUS "engine: libzstd not found, fetching it")
+    include(FetchContent)
+    set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(zstd
+      GIT_REPOSITORY https://github.com/facebook/zstd.git
+      GIT_TAG        v1.5.6
+      GIT_SHALLOW    TRUE
+      SOURCE_SUBDIR  build/cmake)
+    FetchContent_MakeAvailable(zstd)
+    target_link_libraries(engine_core PUBLIC libzstd_static)
+    target_include_directories(engine_core PUBLIC ${zstd_SOURCE_DIR}/lib)
+  endif()
+  target_compile_definitions(engine_core PUBLIC ENGINE_HAVE_ZSTD)
+endif()
+
 add_executable(engine src/main.cpp)
 target_link_libraries(engine_core PUBLIC Threads::Threads)
 target_link_libraries(engine PRIVATE engine_core)
@@ -160,5 +216,7 @@ enable_testing()
 add_test(NAME perft_suite_fast COMMAND engine perft-suite 5)
 add_test(NAME perft_startpos_d5 COMMAND sh -c "$<TARGET_FILE:engine> perft 5 | grep -q 'Nodes searched: 4865609'")
 add_test(NAME uci_protocol COMMAND ${CMAKE_SOURCE_DIR}/tests/uci_test.sh $<TARGET_FILE:engine>)
+add_test(NAME nnue_selftest COMMAND engine nnue-test)
+add_test(NAME training_pipeline COMMAND ${CMAKE_SOURCE_DIR}/tests/pipeline_test.sh $<TARGET_FILE:engine>)
 add_test(NAME bench_deterministic COMMAND sh -c
   "a=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); b=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); echo \"$a\"; [ \"$a\" = \"$b\" ]")

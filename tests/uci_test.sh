@@ -36,7 +36,7 @@ start_engine
 send "uci"
 if expect '^uciok$' 5; then ok "uciok"; else bad "uciok"; fi
 for opt in "Hash type spin default 64 min 1 max 65536" "Threads type spin default 1 min 1 max 256" \
-           "Move Overhead type spin default 10 min 0 max 5000" "SyzygyPath type string" \
+           "Move Overhead type spin default 30 min 0 max 5000" "SyzygyPath type string" \
            "EvalFile type string default <embedded.nnue>" "UCI_ShowWDL type check default true"; do
     if grep -q "option name $opt" <<<"$SEEN"; then ok "option: ${opt%% type*}"; else bad "option: $opt"; fi
 done

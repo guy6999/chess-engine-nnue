@@ -1,5 +1,7 @@
 // Entry point: UCI loop by default, plus CLI subcommands.
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -9,8 +11,20 @@
 #include "board/position.h"
 #include "board/zobrist.h"
 #include "eval/eval.h"
+#include "nnue/nnue.h"
 #include "search/search.h"
 #include "uci/uci.h"
+
+namespace eng::nnue {
+int run_selftest();
+}
+namespace eng {
+int run_datagen(int threads, int games, const char* path, std::uint64_t nodes);
+int run_data_stats(const char* path, int show);
+int run_train(int argc, char** argv);
+int run_lichess_ingest(int argc, char** argv);
+int run_lichess_bot(int argc, char** argv);
+}
 
 using namespace eng;
 
@@ -32,6 +46,12 @@ void usage() {
         "  engine perft <depth> [fen]       perft divide from startpos or FEN\n"
         "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
         "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 13 1 16)\n"
+        "  engine datagen <threads> <games> <out.bin> [nodes] [net.nnue]   self-play data\n"
+        "  engine data-stats <file.bin> [n] statistics (+ first n records as FEN)\n"
+        "  engine train <data.bin> <out.nnue> [--epochs N --lr F --wd F --wdl F --batch N\n"
+        "               --buckets 1|4|16 --no-factoriser --threads N --max-positions N]\n"
+        "  engine lichess-ingest <in.jsonl[.zst]|URL|-> <out.bin> [--min-depth N --max N]\n"
+        "  engine lichess-bot [token]       play on lichess (BOT account; or LICHESS_TOKEN env)\n"
         "  engine                           UCI mode\n");
 }
 
@@ -42,6 +62,7 @@ int main(int argc, char** argv) {
     Zobrist::init();
     eval::init();
     init_search();
+    nnue::load_embedded();  // falls back to the classical evaluation if no net was embedded
 
     if (argc < 2) return uci_loop();
 
@@ -72,6 +93,26 @@ int main(int argc, char** argv) {
         return run_bench(depth, threads, hash);
     }
     if (!std::strcmp(argv[1], "uci")) return uci_loop();
+    if (!std::strcmp(argv[1], "nnue-test")) return nnue::run_selftest() ? 1 : 0;
+    if (!std::strcmp(argv[1], "data-stats") && argc >= 3) return run_data_stats(argv[2], argc >= 4 ? to_int(argv[3], 0) : 0);
+    if (!std::strcmp(argv[1], "lichess-ingest")) return run_lichess_ingest(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "lichess-bot")) return run_lichess_bot(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "train")) return run_train(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "datagen")) {
+        if (argc < 5) {
+            usage();
+            return 1;
+        }
+        if (argc >= 7) {
+            std::string err;
+            if (!nnue::load_from_file(argv[6], &err)) {
+                std::printf("datagen: %s\n", err.c_str());
+                return 1;
+            }
+        }
+        return run_datagen(std::max(1, to_int(argv[2], 1)), to_int(argv[3], 100), argv[4],
+                           argc >= 6 ? std::uint64_t(to_int(argv[5], 5000)) : 5000);
+    }
 
     usage();
     return 1;

@@ -10,6 +10,15 @@
 
 namespace eng {
 
+// Pieces changed by the last move, for incremental NNUE updates.
+// Entry i moves pc[i] from `from[i]` to `to[i]`; SQ_NONE means added / removed.
+struct DirtyPiece {
+    int    count;
+    Piece  pc[3];
+    Square from[3];
+    Square to[3];
+};
+
 struct StateInfo {
     Key      key;
     Key      pawnKey;
@@ -20,6 +29,7 @@ struct StateInfo {
     int      pliesFromNull;
     Piece    captured;
     Bitboard checkers;
+    DirtyPiece dirty;
 };
 
 class Position {
