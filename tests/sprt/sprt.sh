@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SPRT a candidate change against a base version with fastchess.
+# SPRT a candidate change against a base version with fastchess (run inside the results
+# directory, which also holds fastchess's config.json autosave for -config file=... resume).
 #
 #   tests/sprt/sprt.sh <base-ref> <dev-ref | WORKTREE> [options]
 #
@@ -98,7 +99,7 @@ echo "bench signatures: base $BASE_SIG, dev $DEV_SIG"
 # ---- SPRT --------------------------------------------------------------------------
 echo "SPRT [$ELO0, $ELO1] alpha=$ALPHA beta=$BETA  tc=$TC  concurrency=$CONC  book=$(basename "$BOOK")"
 echo "log: $LOG"
-"$FC" \
+(cd "$OUT" && "$FC" \
   -engine cmd="$DEV_BIN" name=dev \
   -engine cmd="$BASE_BIN" name=base \
   -each tc="$TC" option.Hash="$HASH" option.Threads="$THREADS" \
@@ -106,7 +107,7 @@ echo "log: $LOG"
   -games 2 -repeat -rounds $(( MAX_GAMES / 2 )) -concurrency "$CONC" -recover \
   -sprt elo0="$ELO0" elo1="$ELO1" alpha="$ALPHA" beta="$BETA" model=normalized \
   -ratinginterval 100 -pgnout file="$OUT/games.pgn" \
-  > "$LOG" 2>&1 || true
+  > "$LOG" 2>&1) || true
 
 # ---- verdict -----------------------------------------------------------------------
 RESULT=$(grep -E "^(Elo|Games|LLR|Ptnml)" "$LOG" | tail -4)

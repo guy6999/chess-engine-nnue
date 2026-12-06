@@ -5,3 +5,4 @@ build*/
 !nets/default.nnue
 tests/sprt/fastchess
 sprt-results/
+/config.json
