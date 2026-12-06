@@ -85,6 +85,10 @@ public:
     bool is_noisy(Move m) const { return m.type() == PROMOTION || is_capture(m); }
     Piece moved_piece(Move m) const { return board_[m.from()]; }
 
+    // Static exchange evaluation: true if the exchange sequence started by m
+    // nets at least `threshold` (centipawns) for the side to move.
+    bool see_ge(Move m, int threshold) const;
+
     // Draw by 50-move rule or repetition. `ply` = distance from search root:
     // a single repetition inside the search tree counts, otherwise threefold.
     bool is_draw(int ply) const;
@@ -116,6 +120,8 @@ private:
     StateInfo states_[MAX_STATES];
     StateInfo* st_ = states_;
 };
+
+constexpr int SeeValue[PIECE_NB + 1] = {100, 300, 300, 500, 900, 0, 100, 300, 300, 500, 900, 0, 0};
 
 constexpr const char* StartFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 

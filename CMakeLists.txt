@@ -116,6 +116,7 @@ set(ENGINE_CORE_SOURCES
   src/search/tt.cpp
   src/search/movepick.cpp
   src/search/search.cpp
+  src/search/syzygy.cpp
   src/uci/output.cpp
   src/uci/uci.cpp
 )
@@ -128,6 +129,26 @@ target_compile_options(engine_core PUBLIC ${ENGINE_ARCH_FLAGS} ${ENGINE_CXX_FLAG
 target_link_options(engine_core PUBLIC ${ENGINE_ARCH_FLAGS} $<$<CONFIG:Release>:${ENGINE_RELEASE_FLAGS}>)
 
 find_package(Threads REQUIRED)
+
+# Optional Syzygy probing via Fathom (C library, fetched at configure time).
+if(ENGINE_WITH_SYZYGY)
+  enable_language(C)
+  include(FetchContent)
+  FetchContent_Declare(fathom
+    GIT_REPOSITORY https://github.com/jdart1/Fathom.git
+    GIT_TAG        master
+    GIT_SHALLOW    TRUE)
+  FetchContent_GetProperties(fathom)
+  if(NOT fathom_POPULATED)
+    FetchContent_Populate(fathom)
+  endif()
+  add_library(fathom STATIC ${fathom_SOURCE_DIR}/src/tbprobe.c)
+  target_include_directories(fathom PUBLIC ${fathom_SOURCE_DIR}/src)
+  target_compile_options(fathom PRIVATE ${ENGINE_ARCH_FLAGS} -O3 -w)
+  target_compile_definitions(engine_core PUBLIC USE_SYZYGY)
+  target_link_libraries(engine_core PUBLIC fathom)
+  message(STATUS "engine: Syzygy support via Fathom enabled")
+endif()
 add_executable(engine src/main.cpp)
 target_link_libraries(engine_core PUBLIC Threads::Threads)
 target_link_libraries(engine PRIVATE engine_core)

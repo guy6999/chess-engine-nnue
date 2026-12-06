@@ -521,3 +521,56 @@ bool Position::is_legal(Move m) const {
 }
 
 }  // namespace eng
+
+namespace eng {
+
+bool Position::see_ge(Move m, int threshold) const {
+    // Castling, en passant and promotions are treated as neutral exchanges.
+    if (m.type() != NORMAL) return 0 >= threshold;
+
+    const Square from = m.from(), to = m.to();
+    int          swap = SeeValue[board_[to]] - threshold;
+    if (swap < 0) return false;
+    swap = SeeValue[board_[from]] - swap;
+    if (swap <= 0) return true;
+
+    Bitboard occ       = pieces() ^ sq_bb(from) ^ sq_bb(to);
+    Color    stm       = color_of(board_[from]);
+    Bitboard attackers = attackers_to(to, occ);
+    const Bitboard bishops = pieces(BISHOP, QUEEN), rooks = pieces(ROOK, QUEEN);
+    int      res       = 1;
+
+    for (;;) {
+        stm = ~stm;
+        attackers &= occ;
+        Bitboard stmAttackers = attackers & pieces(stm);
+        if (!stmAttackers) break;
+        res ^= 1;
+
+        Bitboard bb;
+        if ((bb = stmAttackers & pieces(PAWN))) {
+            if ((swap = SeeValue[PAWN] - swap) < res) break;
+            occ ^= sq_bb(lsb(bb));
+            attackers |= attacks_bb<BISHOP>(to, occ) & bishops;
+        } else if ((bb = stmAttackers & pieces(KNIGHT))) {
+            if ((swap = SeeValue[KNIGHT] - swap) < res) break;
+            occ ^= sq_bb(lsb(bb));
+        } else if ((bb = stmAttackers & pieces(BISHOP))) {
+            if ((swap = SeeValue[BISHOP] - swap) < res) break;
+            occ ^= sq_bb(lsb(bb));
+            attackers |= attacks_bb<BISHOP>(to, occ) & bishops;
+        } else if ((bb = stmAttackers & pieces(ROOK))) {
+            if ((swap = SeeValue[ROOK] - swap) < res) break;
+            occ ^= sq_bb(lsb(bb));
+            attackers |= attacks_bb<ROOK>(to, occ) & rooks;
+        } else if ((bb = stmAttackers & pieces(QUEEN))) {
+            if ((swap = SeeValue[QUEEN] - swap) < res) break;
+            occ ^= sq_bb(lsb(bb));
+            attackers |= (attacks_bb<BISHOP>(to, occ) & bishops) | (attacks_bb<ROOK>(to, occ) & rooks);
+        } else  // king: may only capture if the opponent has no attackers left
+            return (attackers & ~pieces(stm)) ? res ^ 1 : res;
+    }
+    return bool(res);
+}
+
+}  // namespace eng

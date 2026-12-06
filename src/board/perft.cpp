@@ -147,8 +147,38 @@ std::uint64_t perft_divide(Position& pos, int depth) {
     return total;
 }
 
+namespace {
+struct SeeCase {
+    const char* fen;
+    const char* move;
+    int         value;  // exact SEE result: see_ge(value) && !see_ge(value + 1)
+};
+const SeeCase SeeSuite[] = {
+    {"1k1r4/1pp4p/p7/4p3/8/P5P1/1PP4P/2K1R3 w - - 0 1", "e1e5", 100},
+    {"1k1r3q/1ppn3p/p4b2/4p3/8/P2N2P1/1PP1R1BP/2K1Q3 w - - 0 1", "d3e5", -200},
+    {"4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", 100},
+    {"4k3/8/8/3p4/8/8/8/2Q1K3 w - - 0 1", "c1c4", -900},
+    {"4k3/8/2p5/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", 0},
+    {"4k3/8/8/8/8/8/3q4/3RK3 w - - 0 1", "d1d2", 900},
+    {"4k3/3r4/8/8/8/8/3q4/3R3K w - - 0 1", "d1d2", 400},
+};
+}  // namespace
+
+int see_suite() {
+    int      failures = 0;
+    Position pos;
+    for (const auto& c : SeeSuite) {
+        pos.set(c.fen);
+        const Move m  = pos.parse_uci_move(c.move);
+        const bool ok = m && pos.see_ge(m, c.value) && !pos.see_ge(m, c.value + 1);
+        failures += !ok;
+        std::printf("%s  SEE %s = %d  %s\n", ok ? "ok  " : "FAIL", c.move, c.value, c.fen);
+    }
+    return failures;
+}
+
 int perft_suite(int maxDepthCap, bool fullValidation) {
-    int           failures = 0;
+    int           failures = see_suite();
     std::uint64_t nodes    = 0;
     double        time     = 0;
     Position      pos;

@@ -12,6 +12,7 @@
 #include "eval/eval.h"
 #include "output.h"
 #include "search/search.h"
+#include "search/syzygy.h"
 
 namespace eng {
 
@@ -111,7 +112,7 @@ private:
             stop_and_wait();
             std::string a, b, c;
             is >> a >> b >> c;
-            long long d = 10, t = 1, h = 16;
+            long long d = 13, t = 1, h = 16;
             parse_num(a, d), parse_num(b, t), parse_num(c, h);
             run_bench(int(d), int(t), int(h));
         } else if (cmd == "debug" || cmd == "register") {
@@ -168,7 +169,12 @@ private:
         else if (key == "uci_chess960") chess960_ = lower(value) == "true";
         else if (key == "clear hash") engine_.new_game();
         else if (key == "ponder") { /* GUI-side flag */ }
-        else if (key == "syzygypath") syzygyPath_ = value;  // probing arrives in Phase 3
+        else if (key == "syzygypath") {
+            syzygyPath_ = value;
+            if (!tb::available()) io::println("info string Syzygy support not compiled in (build with -DENGINE_WITH_SYZYGY=ON)");
+            else if (engine_.set_syzygy_path(value)) io::println("info string Syzygy tablebases loaded, up to " + std::to_string(tb::largest()) + " pieces");
+            else if (!value.empty() && value != "<empty>") io::println("info string no Syzygy tablebases found in " + value);
+        }
         else if (key == "evalfile") evalFile_ = value;      // NNUE loading arrives in Phase 4
         else io::println("info string unknown option: " + name);
     }

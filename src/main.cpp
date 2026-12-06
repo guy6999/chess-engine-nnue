@@ -9,6 +9,7 @@
 #include "board/position.h"
 #include "board/zobrist.h"
 #include "eval/eval.h"
+#include "search/search.h"
 #include "uci/uci.h"
 
 using namespace eng;
@@ -30,7 +31,7 @@ void usage() {
         "usage:\n"
         "  engine perft <depth> [fen]       perft divide from startpos or FEN\n"
         "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
-        "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 10 1 16)\n"
+        "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 13 1 16)\n"
         "  engine                           UCI mode\n");
 }
 
@@ -40,6 +41,7 @@ int main(int argc, char** argv) {
     init_bitboards();
     Zobrist::init();
     eval::init();
+    init_search();
 
     if (argc < 2) return uci_loop();
 
@@ -64,7 +66,7 @@ int main(int argc, char** argv) {
     }
 
     if (!std::strcmp(argv[1], "bench")) {
-        const int depth   = argc >= 3 ? to_int(argv[2], 10) : 10;
+        const int depth   = argc >= 3 ? to_int(argv[2], 13) : 13;
         const int threads = argc >= 4 ? to_int(argv[3], 1) : 1;
         const int hash    = argc >= 5 ? to_int(argv[4], 16) : 16;
         return run_bench(depth, threads, hash);
