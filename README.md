@@ -11,7 +11,7 @@ plus a self-play data generator and trainer, also in C++.
 | 2 | Non-blocking UCI loop, lockless 128-bit TT, iterative deepening + aspiration windows, fail-soft PVS, qsearch, Lazy SMP, time management, `bench` | done |
 | 3 | SEE, histories, LMR / NMP / RFP / FP / LMP, singular extensions, ProbCut, correction history, Syzygy, thread voting | done |
 | 4 | AVX2 / AVX-512 VNNI / NEON NNUE, Finny tables, datagen, trainer, Lichess tools | done |
-| 5 | fastchess SPRT tooling | |
+| 5 | fastchess SPRT tooling (`tests/sprt/sprt.sh`, SPRT [0, 5]), 10k-opening book | done (tooling) |
 
 ## Build
 
@@ -117,8 +117,39 @@ cd build && ctest --output-on-failure
   Finny-table accumulators vs full refresh over random games with unmakes.
 - `training_pipeline`: datagen, data-stats, train (2 epochs), then the engine loads the exported net.
 
-Match testing uses [fastchess](https://github.com/Disservin/fastchess) with the bundled opening book
+Match testing uses [fastchess](https://github.com/Disservin/fastchess). Quick matches use the small book
 `tests/books/openings.epd` (49 positions, each played with both colours).
+
+## SPRT testing
+
+Every functional change should pass an SPRT against the current version before it is merged:
+
+```bash
+tests/sprt/get_fastchess.sh                      # once: builds tests/sprt/fastchess
+tests/sprt/sprt.sh main my-branch                # STC: 8+0.08, SPRT [0, 5]
+tests/sprt/sprt.sh main my-branch --tc 40+0.4    # LTC confirmation for search changes
+tests/sprt/sprt.sh main WORKTREE                 # test uncommitted changes
+```
+
+The script:
+
+- builds both revisions in separate git worktrees with identical CMake options (each embeds the net
+  committed at that revision);
+- prints both bench signatures and warns if they are identical;
+- runs fastchess with `-sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 model=normalized` on the 10,000-opening
+  book `tests/books/random8_10k.epd`, built with `engine genbook`: random 8-9 ply openings within
+  ±100 cp at 20k nodes, de-duplicated;
+- writes `sprt-results/<base>-vs-<dev>-<tc>/summary.txt` and the PGN;
+- exits 0 when H1 is accepted (merge), 1 when H0 is accepted (reject), 2 when still undecided at
+  `--max-games`.
+
+Common options: `--concurrency`, `--elo0/--elo1`, `--hash`, `--threads`, `--book`, `--max-games`,
+`--cmake-args`.
+
+Expected cost: with [0, 5] bounds, a patch worth about +5 nElo typically needs 20-40k games, and a clearly
+better or clearly worse patch 5-15k. At 8+0.08 that is about 2-3 games per core-minute, so serious
+testing needs many cores. Put the bench signature in each commit message (`Bench: 2796318`) so builds can
+be checked.
 
 ## Match results
 
