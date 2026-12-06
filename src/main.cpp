@@ -46,7 +46,7 @@ void usage() {
         "  engine perft <depth> [fen]       perft divide from startpos or FEN\n"
         "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
         "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 13 1 16)\n"
-        "  engine datagen <threads> <games> <out.bin> [nodes]   self-play training data\n"
+        "  engine datagen <threads> <games> <out.bin> [nodes] [net.nnue]   self-play data\n"
         "  engine data-stats <file.bin> [n] statistics (+ first n records as FEN)\n"
         "  engine train <data.bin> <out.nnue> [--epochs N --lr F --wd F --wdl F --batch N\n"
         "               --buckets 1|4|16 --no-factoriser --threads N --max-positions N]\n"
@@ -102,6 +102,13 @@ int main(int argc, char** argv) {
         if (argc < 5) {
             usage();
             return 1;
+        }
+        if (argc >= 7) {
+            std::string err;
+            if (!nnue::load_from_file(argv[6], &err)) {
+                std::printf("datagen: %s\n", err.c_str());
+                return 1;
+            }
         }
         return run_datagen(std::max(1, to_int(argv[2], 1)), to_int(argv[3], 100), argv[4],
                            argc >= 6 ? std::uint64_t(to_int(argv[5], 5000)) : 5000);

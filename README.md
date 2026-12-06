@@ -122,3 +122,4 @@ Match testing uses [fastchess](https://github.com/Disservin/fastchess) with the 
 | Test | Time control | Result |
 |---|---|---|
 | Phase 3 vs Phase 2 | 8+0.08, 1 thread, 16 MB, 100 games | +99 =1 -0 (99.5%), no time losses |
+| Phase 4 net1 (4 buckets, 6.5M positions) vs Phase 3 | 8+0.08, 1 thread, 16 MB, 100 games | +49 =15 -36 (56.5%), +45 ± 63 Elo |
