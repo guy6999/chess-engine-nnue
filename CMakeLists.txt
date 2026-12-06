@@ -119,6 +119,9 @@ set(ENGINE_CORE_SOURCES
   src/search/syzygy.cpp
   src/nnue/nnue.cpp
   src/nnue/nnue_test.cpp
+  src/tools/datagen.cpp
+  src/tools/datastats.cpp
+  src/tools/train.cpp
   src/uci/output.cpp
   src/uci/uci.cpp
 )

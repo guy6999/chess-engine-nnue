@@ -4,13 +4,15 @@
 //   occupancy : bitboard of occupied squares
 //   pieces    : one nibble per occupied square, in ascending square order:
 //               (colour << 3) | piece type   (max 32 pieces -> 16 bytes)
-//   score     : search / cloud evaluation in centipawns, side-to-move relative
+//   score     : search / cloud evaluation in centipawns, from WHITE's point of view
 //   result    : game result from WHITE's point of view: 0 loss, 1 draw, 2 win,
 //               RESULT_UNKNOWN when only an evaluation is available
 //   stm       : side to move (0 white, 1 black)
 
 #include <cstdint>
+#include <algorithm>
 #include <cstring>
+#include <string>
 
 #include "board/position.h"
 
@@ -70,6 +72,36 @@ inline bool decode(const PackedRecord& r, Decoded& d) {
         if (pt == KING) d.king[color_of(pc)] = s;
     }
     return d.king[WHITE] != SQ_NONE && d.king[BLACK] != SQ_NONE;
+}
+
+}  // namespace eng::data
+
+namespace eng::data {
+
+// FEN of the board part plus side to move (castling / ep are not stored).
+inline std::string to_fen(const PackedRecord& r) {
+    Decoded d;
+    if (!decode(r, d)) return "<invalid>";
+    Piece board[64];
+    for (auto& p : board) p = NO_PIECE;
+    for (int i = 0; i < d.count; ++i) board[d.sq[i]] = d.pc[i];
+    std::string s;
+    for (int rank = 7; rank >= 0; --rank) {
+        int empty = 0;
+        for (int file = 0; file < 8; ++file) {
+            const Piece p = board[rank * 8 + file];
+            if (p == NO_PIECE) {
+                ++empty;
+                continue;
+            }
+            if (empty) s += char('0' + empty), empty = 0;
+            s += "PNBRQKpnbrqk"[p];
+        }
+        if (empty) s += char('0' + empty);
+        if (rank) s += '/';
+    }
+    s += d.stm == WHITE ? " w - - 0 1" : " b - - 0 1";
+    return s;
 }
 
 }  // namespace eng::data

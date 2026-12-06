@@ -1,5 +1,7 @@
 // Entry point: UCI loop by default, plus CLI subcommands.
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -15,6 +17,11 @@
 
 namespace eng::nnue {
 int run_selftest();
+}
+namespace eng {
+int run_datagen(int threads, int games, const char* path, std::uint64_t nodes);
+int run_data_stats(const char* path, int show);
+int run_train(int argc, char** argv);
 }
 
 using namespace eng;
@@ -37,6 +44,10 @@ void usage() {
         "  engine perft <depth> [fen]       perft divide from startpos or FEN\n"
         "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
         "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 13 1 16)\n"
+        "  engine datagen <threads> <games> <out.bin> [nodes]   self-play training data\n"
+        "  engine data-stats <file.bin> [n] statistics (+ first n records as FEN)\n"
+        "  engine train <data.bin> <out.nnue> [--epochs N --lr F --wd F --wdl F --batch N\n"
+        "               --buckets 1|4|16 --no-factoriser --threads N --max-positions N]\n"
         "  engine                           UCI mode\n");
 }
 
@@ -79,6 +90,16 @@ int main(int argc, char** argv) {
     }
     if (!std::strcmp(argv[1], "uci")) return uci_loop();
     if (!std::strcmp(argv[1], "nnue-test")) return nnue::run_selftest() ? 1 : 0;
+    if (!std::strcmp(argv[1], "data-stats") && argc >= 3) return run_data_stats(argv[2], argc >= 4 ? to_int(argv[3], 0) : 0);
+    if (!std::strcmp(argv[1], "train")) return run_train(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "datagen")) {
+        if (argc < 5) {
+            usage();
+            return 1;
+        }
+        return run_datagen(std::max(1, to_int(argv[2], 1)), to_int(argv[3], 100), argv[4],
+                           argc >= 6 ? std::uint64_t(to_int(argv[5], 5000)) : 5000);
+    }
 
     usage();
     return 1;
