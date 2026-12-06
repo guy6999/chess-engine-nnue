@@ -19,6 +19,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #ifdef ENGINE_HAVE_ZSTD
@@ -293,12 +294,42 @@ int run_lichess_ingest(int argc, char** argv) {
     bool       ok = true;
 
     if (input.rfind("http://", 0) == 0 || input.rfind("https://", 0) == 0) {
-        std::string err;
-        const long  status =
-            http::get_stream(input, {}, [&](const char* d, std::size_t n) { return ing.feed(d, n); }, &err);
-        if (status != 200 && !ing.done()) {
-            std::fprintf(stderr, "lichess-ingest: download failed (%ld) %s\n", status, err.c_str());
-            ok = false;
+        // Dropped connections resume with a Range request at the exact byte offset; the
+        // decompressor and line splitter simply continue with the next bytes.
+        std::uint64_t received = 0;
+        bool          stopped  = false;
+        for (int attempt = 0, backoff = 1;; ++attempt) {
+            std::string              err;
+            std::vector<std::string> headers;
+            if (received) headers.push_back("Range: bytes=" + std::to_string(received) + "-");
+            const long status = http::get_stream(
+                input, headers,
+                [&](const char* d, std::size_t n) {
+                    received += n;
+                    if (!ing.feed(d, n)) {
+                        stopped = true;
+                        return false;
+                    }
+                    return true;
+                },
+                &err);
+            if (stopped || ing.done() || ing.failed()) break;
+            if (status == 200 || status == 206) {
+                if (err.empty()) break;  // complete
+            } else if (status > 0 && status != 206) {
+                std::fprintf(stderr, "lichess-ingest: HTTP %ld\n", status);
+                ok = false;
+                break;
+            }
+            if (attempt >= 100) {
+                std::fprintf(stderr, "lichess-ingest: giving up after %d retries (%s)\n", attempt, err.c_str());
+                ok = false;
+                break;
+            }
+            std::fprintf(stderr, "lichess-ingest: connection lost at byte %llu (%s), resuming in %ds\n",
+                         (unsigned long long)received, err.c_str(), backoff);
+            std::this_thread::sleep_for(std::chrono::seconds(backoff));
+            backoff = std::min(backoff * 2, 30);
         }
     } else {
         std::FILE* in = input == "-" ? stdin : std::fopen(input.c_str(), "rb");
