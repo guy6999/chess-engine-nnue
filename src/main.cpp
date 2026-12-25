@@ -20,6 +20,7 @@ int run_selftest();
 }
 namespace eng {
 int run_datagen(int threads, int games, const char* path, std::uint64_t nodes);
+int run_genbook(int count, const char* path, int plies, int maxcp, int threads);
 int run_data_stats(const char* path, int show);
 int run_train(int argc, char** argv);
 int run_lichess_ingest(int argc, char** argv);
@@ -47,6 +48,7 @@ void usage() {
         "  engine perft-suite [maxdepth]    reference perft suite (+ hash/partition validation)\n"
         "  engine bench [depth] [threads] [hashMB]   deterministic search bench (default 13 1 16)\n"
         "  engine datagen <threads> <games> <out.bin> [nodes] [net.nnue]   self-play data\n"
+        "  engine genbook <count> <out.epd> [plies 8] [maxcp 100] [threads 4]   balanced opening book\n"
         "  engine data-stats <file.bin> [n] statistics (+ first n records as FEN)\n"
         "  engine train <data.bin> <out.nnue> [--epochs N --lr F --wd F --wdl F --batch N\n"
         "               --buckets 1|4|16 --no-factoriser --threads N --max-positions N]\n"
@@ -97,6 +99,9 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[1], "data-stats") && argc >= 3) return run_data_stats(argv[2], argc >= 4 ? to_int(argv[3], 0) : 0);
     if (!std::strcmp(argv[1], "lichess-ingest")) return run_lichess_ingest(argc - 2, argv + 2);
     if (!std::strcmp(argv[1], "lichess-bot")) return run_lichess_bot(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "genbook") && argc >= 4)
+        return run_genbook(std::max(1, to_int(argv[2], 1000)), argv[3], argc >= 5 ? to_int(argv[4], 8) : 8,
+                           argc >= 6 ? to_int(argv[5], 100) : 100, argc >= 7 ? std::max(1, to_int(argv[6], 1)) : 4);
     if (!std::strcmp(argv[1], "train")) return run_train(argc - 2, argv + 2);
     if (!std::strcmp(argv[1], "datagen")) {
         if (argc < 5) {

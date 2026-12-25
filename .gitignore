@@ -3,3 +3,6 @@ build*/
 *.bin
 *.nnue
 !nets/default.nnue
+tests/sprt/fastchess
+sprt-results/
+/config.json

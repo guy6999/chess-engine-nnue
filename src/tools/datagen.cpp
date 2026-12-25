@@ -60,10 +60,11 @@ int search_position(Engine& eng, const Position& pos, std::uint64_t nodes, Move&
     return eng.last_score();
 }
 
-bool random_opening(Engine& eng, std::mt19937_64& rng, Position& pos) {
+bool random_opening(Engine& eng, std::mt19937_64& rng, Position& pos, int minPlies = 8, int maxPlies = 9,
+                    int maxScore = 400, std::uint64_t verifyNodes = 2000) {
     for (int attempt = 0; attempt < 100; ++attempt) {
         pos.set(StartFEN);
-        const int plies = 8 + int(rng() % 2);
+        const int plies = minPlies + int(rng() % std::uint64_t(maxPlies - minPlies + 1));
         bool      ok    = true;
         for (int i = 0; i < plies && ok; ++i) {
             MoveList<GEN_ALL> ml(pos);
@@ -75,8 +76,8 @@ bool random_opening(Engine& eng, std::mt19937_64& rng, Position& pos) {
         }
         if (!ok || !MoveList<GEN_ALL>(pos).size()) continue;
         Move      bm;
-        const int s = search_position(eng, pos, 2000, bm);
-        if (std::abs(s) <= 400) return true;
+        const int s = search_position(eng, pos, verifyNodes, bm);
+        if (std::abs(s) <= maxScore) return true;
     }
     return false;
 }
@@ -196,6 +197,61 @@ int run_datagen(int threads, int games, const char* path, std::uint64_t nodes) {
                 sh.gamesDone.load(), (unsigned long long)sh.positions.load(), secs,
                 sh.positions.load() / std::max(secs, 1e-9), sh.whiteWins.load(), sh.draws.load(),
                 sh.blackWins.load());
+    return 0;
+}
+
+}  // namespace eng
+
+// ---- opening book generator ---------------------------------------------------------
+// engine genbook <count> <out.epd> [plies] [maxcp] [threads]
+// Random openings of `plies` (+0/+1) plies whose 20k-node evaluation is within maxcp,
+// de-duplicated by Zobrist key, written as 4-field EPD lines.
+
+#include <fstream>
+#include <unordered_set>
+
+namespace eng {
+
+int run_genbook(int count, const char* path, int plies, int maxcp, int threads) {
+    std::mutex                 mu;
+    std::unordered_set<Key>    seen;
+    std::vector<std::string>   lines;
+    std::atomic<bool>          full{false};
+    std::vector<std::thread>   pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back([&, t] {
+            Engine eng;
+            eng.set_silent(true);
+            eng.set_hash(16);
+            std::mt19937_64 rng(0xB00C ^ (0x9E3779B97F4A7C15ULL * std::uint64_t(t + 1)) ^
+                                std::uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()));
+            while (!full) {
+                Position pos;
+                eng.new_game();
+                if (!random_opening(eng, rng, pos, plies, plies + 1, maxcp, 20000)) continue;
+                std::string fen = pos.fen();
+                // keep piece placement, side, castling, ep (drop the move counters)
+                std::size_t cut = 0;
+                for (int sp = 0; sp < 4 && cut != std::string::npos; ++sp) cut = fen.find(' ', cut + 1);
+                if (cut != std::string::npos) fen.resize(cut);
+                std::lock_guard<std::mutex> lk(mu);
+                if (full || !seen.insert(pos.key()).second) continue;
+                lines.push_back(fen);
+                if (int(lines.size()) >= count) full = true;
+                if (lines.size() % 500 == 0) {
+                    std::printf("  %zu/%d openings\n", lines.size(), count);
+                    std::fflush(stdout);
+                }
+            }
+        });
+    for (auto& th : pool) th.join();
+    std::ofstream out(path);
+    if (!out) {
+        std::fprintf(stderr, "genbook: cannot open %s\n", path);
+        return 1;
+    }
+    for (const auto& l : lines) out << l << '\n';
+    std::printf("genbook: wrote %zu openings (%d plies, |eval| <= %d cp) to %s\n", lines.size(), plies, maxcp, path);
     return 0;
 }
 
