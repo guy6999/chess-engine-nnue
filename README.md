@@ -14,7 +14,7 @@ lichess tools are all C++. No Python, no Rust, and no outside libraries in the c
 | Estimated strength | **~3000–3300 CCRL** (an estimate; not yet measured against rated engines) |
 | Biggest measured gain | Neural-network eval beat the hand-written eval by **+275 ± 64 Elo** (200 games) |
 | Speed | 1.9M nodes/s on one thread with the neural network; scales over threads with Lazy SMP |
-| Tests | 6 of 6 automated suites pass |
+| Tests | 7 of 7 automated suites pass |
 | Development | All 5 planned phases are complete (see below) |
 
 | Phase | What it added | State |
@@ -36,6 +36,16 @@ cmake --build build -j
 
 The trained network is built into the binary, so `build/engine` is the only file you need.
 
+## Train it on your own computer
+
+```bash
+./studio.sh        # Linux, macOS, WSL; on Windows double-click studio.cmd
+```
+
+This builds the engine and opens **Halcyon Studio** in your browser: a dashboard that runs the
+improvement loop (self-play → train → match → keep or discard), shows live progress for every step,
+and notifies you when steps and rounds finish. See [docs/studio.md](docs/studio.md).
+
 ## Documentation
 
 | Read this | To learn |
@@ -45,6 +55,7 @@ The trained network is built into the binary, so `build/engine` is the only file
 | [docs/data-and-training.md](docs/data-and-training.md) | What the network was trained on and how training works |
 | [docs/testing-and-results.md](docs/testing-and-results.md) | Every test suite, every match result, and what has not been measured yet |
 | [docs/roadmap.md](docs/roadmap.md) | What is needed to continue, potential improvements, the path to 3600 |
+| [docs/studio.md](docs/studio.md) | Running the training dashboard on another desktop or laptop, step by step |
 | [docs/usage.md](docs/usage.md) | Build options, all commands, UCI options, running the lichess bot |
 
 ## Repository layout
@@ -55,11 +66,12 @@ src/search/   search, move ordering, transposition table, Syzygy probing
 src/eval/     classical hand-written evaluation (fallback)
 src/nnue/     neural-network inference, training-record format, SIMD self-test
 src/uci/      UCI protocol loop and output
-src/tools/    datagen, trainer, data stats, lichess ingest, lichess bot
+src/tools/    datagen, trainer, match runner, Studio dashboard, lichess ingest and bot
 src/net/      HTTP and JSON helpers used by the lichess tools
 nets/         default.nnue, the network embedded in the binary
 tests/        protocol, pipeline and self-play tests; SPRT scripts; opening books
 docs/         the guides listed above
+studio.sh     launcher for the training dashboard (studio.cmd on Windows)
 ```
 
 ## Contributing a change

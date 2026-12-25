@@ -68,6 +68,11 @@ A non-blocking command loop: `isready` and `stop` are answered while a search ru
 | `train` | train.cpp | Trains a network on CPU with SIMD and exports it |
 | `lichess-ingest` | lichess_ingest.cpp | Converts the lichess evaluation database to training data |
 | `lichess-bot` | lichess_bot.cpp | Plays on lichess.org through the Bot API |
+| `match` | match.cpp | Plays two nets against each other over UCI and runs an SPRT |
+| `studio` | studio.cpp, studio_ui.h | Web dashboard that runs the datagen → train → match loop ([studio.md](studio.md)) |
+
+`proc.cpp` starts child processes; `match` and `studio` run the engine itself as a child, because the
+net is a single global and two nets cannot share one process.
 
 `src/net/` holds a small libcurl wrapper and an allocation-free JSON scanner. Both are compiled only when
 the build enables lichess support; otherwise the core binary has no outside dependencies.

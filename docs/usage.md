@@ -37,8 +37,20 @@ Training data and nets:
 ./build/engine data-stats <file.bin> [n]
 ./build/engine train <data.bin> <out.nnue> [--epochs 10] [--lr 0.001] [--wd 0.01] [--wdl 0.25]
                      [--batch 16384] [--buckets 1|4|16] [--no-factoriser] [--threads N]
-                     [--seed N] [--max-positions N]
+                     [--seed N] [--max-positions N]      # data.bin may be a,b,c (several files)
 ```
+
+Matches and the training dashboard:
+
+```bash
+./build/engine match [--a net.nnue] [--b net.nnue] [--games N] [--tc 8+0.08 | --nodes N]
+                     [--concurrency N] [--book file.epd] [--hash MB] [--elo0 0] [--elo1 5]
+./build/engine studio [--port 8080] [--host 127.0.0.1] [--dir runs] [--start]
+```
+
+`match` plays game pairs (colours swapped) and stops when its SPRT decides; a missing `--a` or `--b` means
+the embedded net. Exit codes: 0 A is stronger, 1 not stronger, 2 undecided, 3 error. `studio` is described
+in [studio.md](studio.md).
 
 ## UCI options
 

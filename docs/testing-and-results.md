@@ -19,8 +19,9 @@ ctest --test-dir build --output-on-failure
 | `nnue_selftest` | Every SIMD path matches the scalar code on random nets, and incremental / Finny-table updates match a full recompute over random games. |
 | `training_pipeline` | datagen → data-stats → train (2 epochs) → engine loads the exported net. |
 | `perft_startpos_d5` | Perft 5 from the starting position gives exactly 4,865,609. |
+| `match_runner` | The built-in match runner plays a short match and reports a result. |
 
-**Status:** 6 of 6 pass on `main`. Bench gives 2,796,318 nodes on AVX-512, AVX2 and generic builds alike.
+**Status:** 7 of 7 pass on `main`. Bench gives 2,796,318 nodes on AVX-512, AVX2 and generic builds alike.
 
 A quick self-play smoke test: `tests/selfplay_smoke.sh ./build/engine ./build/engine 4 3000 30`.
 

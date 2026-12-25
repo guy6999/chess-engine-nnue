@@ -7,12 +7,14 @@ time for data generation and testing, not missing code.
 
 1. **A multi-core machine.** 16–32+ cores running around the clock. Self-play data and SPRT tests both
    scale with cores; on 4 cores one improvement round takes about 4–6 hours.
-2. **An automated improvement loop** (not built yet), a script that repeats:
+2. **Run the automated improvement loop.** Halcyon Studio ([studio.md](studio.md)) repeats:
    1. generate self-play data with the current best net;
    2. train a new net on the old data plus the new;
    3. run an SPRT of the new net against the current best;
    4. keep the new net if it passes, otherwise discard it;
    5. save progress after every step so it can resume after an interruption.
+
+   It is built and tested; it now needs long runs on real hardware.
 3. **A measured rating.** Run a gauntlet against several engines with published CCRL ratings, so
    progress is tracked against a real number instead of an estimate.
 4. **Human games.** Run `lichess-bot` on a lichess BOT account for a lichess rating and games people can
@@ -45,7 +47,8 @@ These are rough estimates, not measurements.
 
 ## Open issues
 
-- [ ] Build the automated improvement loop.
+- [x] Build the automated improvement loop (Halcyon Studio).
+- [ ] Run the loop for weeks on a multi-core machine.
 - [ ] Run a CCRL-anchored gauntlet.
 - [ ] Complete the SPRT for `sprt/material-scale`.
 - [ ] Re-run net2 vs Phase 3 without background load (13 time losses in the original match).

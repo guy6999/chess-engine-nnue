@@ -499,22 +499,39 @@ int run_train(int argc, char** argv) {
     }
 
     // ---- data ---------------------------------------------------------------
-    std::FILE* f = std::fopen(dataPath.c_str(), "rb");
-    if (!f) {
-        std::fprintf(stderr, "train: cannot open %s\n", dataPath.c_str());
-        return 1;
+    // dataPath may list several files separated by commas; they are read in order.
+    std::vector<std::string> files;
+    for (std::size_t b = 0; b <= dataPath.size();) {
+        const std::size_t e = std::min(dataPath.find(',', b), dataPath.size());
+        if (e > b) files.push_back(dataPath.substr(b, e - b));
+        b = e + 1;
     }
-    std::fseek(f, 0, SEEK_END);
-    std::size_t count = std::size_t(std::ftell(f)) / sizeof(data::PackedRecord);  // ignore a torn tail
-    std::fseek(f, 0, SEEK_SET);
+    std::vector<std::size_t> sizes;
+    std::size_t              count = 0;
+    for (const auto& path : files) {
+        std::FILE* f = std::fopen(path.c_str(), "rb");
+        if (!f) {
+            std::fprintf(stderr, "train: cannot open %s\n", path.c_str());
+            return 1;
+        }
+        std::fseek(f, 0, SEEK_END);
+        sizes.push_back(std::size_t(std::ftell(f)) / sizeof(data::PackedRecord));  // ignore a torn tail
+        std::fclose(f);
+        count += sizes.back();
+    }
     if (maxPositions && count > maxPositions) count = std::size_t(maxPositions);
     std::vector<data::PackedRecord> recs(count);
-    if (std::fread(recs.data(), sizeof(data::PackedRecord), count, f) != count) {
-        std::fprintf(stderr, "train: short read\n");
-        std::fclose(f);
-        return 1;
+    for (std::size_t i = 0, at = 0; i < files.size() && at < count; ++i) {
+        const std::size_t n = std::min(sizes[i], count - at);
+        std::FILE*        f = std::fopen(files[i].c_str(), "rb");
+        const bool        ok = f && std::fread(recs.data() + at, sizeof(data::PackedRecord), n, f) == n;
+        if (f) std::fclose(f);
+        if (!ok) {
+            std::fprintf(stderr, "train: short read from %s\n", files[i].c_str());
+            return 1;
+        }
+        at += n;
     }
-    std::fclose(f);
     if (count < 1000) {
         std::fprintf(stderr, "train: need at least 1000 records (got %zu)\n", count);
         return 1;
@@ -527,6 +544,7 @@ int run_train(int argc, char** argv) {
     const std::size_t          valCount = std::max<std::size_t>(count / 100, 500);
     std::vector<std::uint32_t> val(order.end() - std::ptrdiff_t(valCount), order.end());
     order.resize(count - valCount);
+    batch = std::min(batch, int(order.size()));  // tiny data sets: one batch is the whole set
 
     // ---- model --------------------------------------------------------------
     Model M;

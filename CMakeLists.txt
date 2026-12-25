@@ -124,6 +124,9 @@ set(ENGINE_CORE_SOURCES
   src/tools/train.cpp
   src/tools/lichess_ingest.cpp
   src/tools/lichess_bot.cpp
+  src/tools/proc.cpp
+  src/tools/match.cpp
+  src/tools/studio.cpp
   src/net/http.cpp
   src/uci/output.cpp
   src/uci/uci.cpp
@@ -218,5 +221,7 @@ add_test(NAME perft_startpos_d5 COMMAND sh -c "$<TARGET_FILE:engine> perft 5 | g
 add_test(NAME uci_protocol COMMAND ${CMAKE_SOURCE_DIR}/tests/uci_test.sh $<TARGET_FILE:engine>)
 add_test(NAME nnue_selftest COMMAND engine nnue-test)
 add_test(NAME training_pipeline COMMAND ${CMAKE_SOURCE_DIR}/tests/pipeline_test.sh $<TARGET_FILE:engine>)
+add_test(NAME match_runner COMMAND sh -c
+  "$<TARGET_FILE:engine> match --games 4 --nodes 400 --concurrency 2; [ $? -eq 2 ]")
 add_test(NAME bench_deterministic COMMAND sh -c
   "a=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); b=$($<TARGET_FILE:engine> bench 5 2>/dev/null | grep 'Nodes searched'); echo \"$a\"; [ \"$a\" = \"$b\" ]")

@@ -26,6 +26,15 @@ int run_train(int argc, char** argv);
 int run_lichess_ingest(int argc, char** argv);
 int run_lichess_bot(int argc, char** argv);
 }
+namespace eng::match {
+int run_cli(int argc, char** argv);
+}
+namespace eng::studio {
+int run(int argc, char** argv);
+}
+namespace eng::proc {
+void set_self_path(const char* argv0);
+}
 
 using namespace eng;
 
@@ -54,6 +63,8 @@ void usage() {
         "               --buckets 1|4|16 --no-factoriser --threads N --max-positions N]\n"
         "  engine lichess-ingest <in.jsonl[.zst]|URL|-> <out.bin> [--min-depth N --max N]\n"
         "  engine lichess-bot [token]       play on lichess (BOT account; or LICHESS_TOKEN env)\n"
+        "  engine match [--a net] [--b net] [--games N] [--tc 8+0.08]   match two nets with an SPRT\n"
+        "  engine studio [--port 8080] [--dir runs]   web dashboard that runs the training loop\n"
         "  engine                           UCI mode\n");
 }
 
@@ -65,6 +76,7 @@ int main(int argc, char** argv) {
     eval::init();
     init_search();
     nnue::load_embedded();  // falls back to the classical evaluation if no net was embedded
+    proc::set_self_path(argv[0]);
 
     if (argc < 2) return uci_loop();
 
@@ -103,6 +115,8 @@ int main(int argc, char** argv) {
         return run_genbook(std::max(1, to_int(argv[2], 1000)), argv[3], argc >= 5 ? to_int(argv[4], 8) : 8,
                            argc >= 6 ? to_int(argv[5], 100) : 100, argc >= 7 ? std::max(1, to_int(argv[6], 1)) : 4);
     if (!std::strcmp(argv[1], "train")) return run_train(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "match")) return match::run_cli(argc - 2, argv + 2);
+    if (!std::strcmp(argv[1], "studio")) return studio::run(argc - 2, argv + 2);
     if (!std::strcmp(argv[1], "datagen")) {
         if (argc < 5) {
             usage();
